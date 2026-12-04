@@ -1,24 +1,55 @@
-name: Build APK
+name: Build GemCall APK
+
 on:
   push:
-    branches: [main]
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - run: unzip -o ClCall.zip -d proj
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.9
-      - run: gradle assembleDebug --no-daemon
-        working-directory: proj
-      - uses: actions/upload-artifact@v4
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        run: |
+          SETTINGS_FILE=$(find . -name 'settings.gradle.kts' | head -n 1)
+          if [ -z "$SETTINGS_FILE" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name '*.zip' | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Распаковка $ZIP_FILE..."
+              unzip -q "$ZIP_FILE" -d _unpacked
+              SETTINGS_FILE=$(find _unpacked -name 'settings.gradle.kts' | head -n 1)
+            fi
+          fi
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "settings.gradle.kts не найден! Содержимое репозитория:"
+            ls -la
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          cd "$PROJECT_DIR"
+          gradle assembleDebug --stacktrace
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
         with:
-          name: ClCall-apk
-          path: proj/app/build/outputs/apk/debug/app-debug.apk
+          name: GemCall-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
